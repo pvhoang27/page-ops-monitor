@@ -13,7 +13,10 @@ npm start          # http://localhost:3100
 - Lần đầu mở trang sẽ hiện màn **tạo tài khoản quản lý**. Sau đó vào trang quản lý → phần *Nhân viên* để thêm tài khoản cho từng người.
 - Nhân viên dùng máy khác trong cùng mạng thì mở địa chỉ `http://<IP máy chạy tool>:3100`, khi khởi động server có in ra địa chỉ này.
   Nhân viên ở nơi khác (khác mạng) thì cần đưa tool lên máy chủ hoặc dùng tunnel.
-- `.env`: `FB_PAGE_ID`, `FB_PAGE_TOKEN` (token Page, quyền `pages_messaging`, `pages_read_engagement`), cùng các tùy chọn trong `.env.example`.
+- **Page theo dõi**: mỗi lần khởi động, tool lấy danh sách Page + token từ `data/pages.json` của tool rep hàng loạt
+  (đường dẫn đổi được bằng `PAGES_IMPORT` trong `.env`), cộng thêm `FB_PAGE_ID`/`FB_PAGE_TOKEN` nếu có.
+  Token cần quyền `pages_messaging`, `pages_read_engagement`. Bật/tắt từng Page ở Thống kê → *Nhân viên & Page*.
+- Hộp thư gộp tin của mọi Page; bấm tên Page phía trên danh sách để lọc.
 
 ## Số liệu
 
@@ -32,9 +35,9 @@ npm start          # http://localhost:3100
 - Tool lấy tin mới từ Facebook mỗi `SYNC_SECONDS` giây (không dùng webhook), nên tin khách có thể hiện trễ tối đa chừng ấy giây.
 - Hiện chỉ gửi được tin chữ, chưa gửi được ảnh.
 - Sau 24 giờ kể từ tin cuối của khách, Facebook chặn gửi tin, trừ khi app được duyệt quyền Human Agent.
-- Mỗi lần chạy chỉ theo dõi 1 Page (Page trong `.env`). Nếu đổi Page thì xóa `data/convs.json` và `data/meta.json` để tải lại từ đầu.
+- Lần đầu tải một Page đông khách có thể mất vài phút (Facebook trả chậm, ~8 giây cho 25 hội thoại).
 
 ## Dữ liệu (`data/`, không đưa lên git)
 
-`users.json` (mật khẩu đã băm bằng scrypt), `sessions.json`, `presence.json` (các phiên online),
+`pages.json` (Page + token), `users.json` (mật khẩu đã băm bằng scrypt), `sessions.json`, `presence.json` (các phiên online),
 `sent.json` (tin gửi qua tool, kèm người gửi), `convs.json` (tin nhắn lấy từ Facebook), `meta.json`.
