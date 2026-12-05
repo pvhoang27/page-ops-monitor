@@ -81,6 +81,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand-soft)
 .list { border-right: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; }
 .list-head { padding: 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
 .tabs { display: flex; gap: 6px; }
+.page-sel { max-width: 360px; font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { padding: 3px 10px; border-radius: 14px; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chips button.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
@@ -151,3 +152,20 @@ tr.outside td { color: var(--muted); }
 .tl-sess { position: absolute; top: 3px; bottom: 3px; background: #43a047; border-radius: 4px; min-width: 2px; }
 .tl-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #1565c0; }
 .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; align-items: end; }
+
+/* Thẻ nhân viên */
+.staff-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.staff-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; cursor: pointer; display: grid; gap: 8px; }
+.staff-card:hover { border-color: #b7c4d6; background: #fafbfc; }
+.staff-card.sel { border-color: var(--brand); background: var(--brand-soft); }
+.sc-head { display: flex; gap: 6px; align-items: baseline; }
+.sc-head b { font-size: 15px; }
+.sc-nums { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.sc-nums div { background: #f5f6f8; border-radius: 8px; padding: 6px 8px; display: grid; }
+.sc-nums b { font-size: 17px; }
+.sc-nums span { font-size: 11px; color: var(--muted); }
+.staff-card.sel .sc-nums div { background: #fff; }
+.detail-sum { margin-bottom: 10px; }
+.msg-cell { max-width: 520px; white-space: pre-wrap; word-break: break-word; }
+.kpi .v { margin: 2px 0; }
+details.legend summary { cursor: pointer; }

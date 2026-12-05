@@ -9,7 +9,7 @@ let lastInput = Date.now();
 const seenLast = new Map(); // convId -> id tin cuối đã thấy (để báo tin mới)
 let firstLoad = true;
 let pageList = [];
-let pageFilter = localStorage.getItem('pageFilter') || ''; // '' = mọi Page
+let pageFilter = localStorage.getItem('pageFilter') || ''; // Page đang chọn
 
 const $ = (id) => document.getElementById(id);
 
@@ -88,29 +88,26 @@ async function loadList() {
   if (cur && cur.lastId !== currentLastId) loadConv(current, false);
 }
 
-function renderChips() {
-  if (pageFilter && !pageList.some((p) => p.id === pageFilter)) pageFilter = '';
-  const count = (id) => convs.filter((c) => c.waitingSince && (!id || c.page === id)).length;
-  const chip = (id, label) => {
-    const n = count(id);
-    return `<button data-page="${esc(id)}" class="${pageFilter === id ? 'on' : ''}">${id ? pageDot(id) : ''}${esc(label)}${n ? ` <span class="n">${n}</span>` : ''}</button>`;
-  };
-  $('pageChips').classList.toggle('hidden', pageList.length < 2);
-  $('pageChips').innerHTML = chip('', 'Tất cả Page') + pageList.map((p) => chip(p.id, p.name)).join('');
+/** Ô chọn Page: mỗi lựa chọn kèm số khách đang chờ của Page đó. */
+function renderPageSel() {
+  if (!pageList.some((p) => p.id === pageFilter)) pageFilter = pageList[0]?.id || '';
+  const html = pageList.map((p) => {
+    const n = convs.filter((c) => c.waitingSince && c.page === p.id).length;
+    return `<option value="${esc(p.id)}" ${p.id === pageFilter ? 'selected' : ''}>${esc(p.name)}${n ? ` (${n} chờ)` : ''}</option>`;
+  }).join('');
+  if ($('pageSel').innerHTML !== html) $('pageSel').innerHTML = html;
 }
 
-$('pageChips').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-page]');
-  if (!b) return;
-  pageFilter = b.dataset.page;
+$('pageSel').onchange = () => {
+  pageFilter = $('pageSel').value;
   localStorage.setItem('pageFilter', pageFilter);
   renderList();
-});
+};
 
 function renderList() {
-  renderChips();
+  renderPageSel();
   const q = $('search').value.trim().toLowerCase();
-  const mine = pageFilter ? convs.filter((c) => c.page === pageFilter) : convs;
+  const mine = convs.filter((c) => c.page === pageFilter);
   const waiting = mine.filter((c) => c.waitingSince);
   $('nWaiting').textContent = waiting.length ? `(${waiting.length})` : '';
   let list = tab === 'waiting' ? [...waiting].sort((a, b) => a.waitingSince - b.waitingSince) : mine;
@@ -127,7 +124,6 @@ function renderList() {
         <span class="name">${esc(c.name)}</span>
         <span class="small muted">${fmtTime(c.lastT)}</span>
       </div>
-      ${pageList.length > 1 && !pageFilter ? `<div class="small muted">${pageDot(c.page)}${esc(pageName(c.page))}</div>` : ''}
       <div class="last">${c.lastFromPage ? 'Page: ' : ''}${esc(c.lastText)}</div>
       <div class="row1">
         ${c.waitingSince ? `<span class="badge wait">Chờ ${fmtDur(now - c.waitingSince)}</span>` : ''}

@@ -194,10 +194,22 @@ function range(req) {
 app.get('/api/stats', auth.requireAdmin, wrap(async (req, res) => {
   const { from, to } = range(req);
   const page = req.query.page || null;
+  const now = Date.now();
+  const convs = db.load('convs', {});
+  const online = {}; // userId -> tên khách đang mở (hoặc null)
+  for (const [uid, v] of Object.entries(viewing)) {
+    if (now - v.at < 90e3) online[uid] = v.convId ? convs[v.convId]?.name || null : null;
+  }
   res.json({
     ...stats.compute(from, to, page),
     waiting: stats.waitingNow(page).map((w) => ({ ...w, viewers: viewersOf(w.id) })),
+    online,
   });
+}));
+
+app.get('/api/staff-log', auth.requireAdmin, wrap(async (req, res) => {
+  const { from, to } = range(req);
+  res.json({ items: stats.staffLog(String(req.query.user || ''), from, to, req.query.page || null) });
 }));
 
 app.get('/api/my-stats', auth.requireUser, wrap(async (req, res) => {
@@ -229,10 +241,16 @@ app.post('/api/users/:id', auth.requireAdmin, wrap(async (req, res) => {
 
 /** Các Page kèm trạng thái đồng bộ (không kèm token). */
 function pageStatus() {
-  return pages.list().map((p) => {
-    const st = sync.stateOf(p.id);
-    return { ...pages.publicPage(p), lastOk: st.lastOk || null, lastError: st.lastError || null };
-  });
+  // Page nhiều hội thoại xếp trước, để mặc định mở đúng Page đang có khách
+  const count = {};
+  for (const c of Object.values(db.load('convs', {}))) count[c.page] = (count[c.page] || 0) + 1;
+  return pages
+    .list()
+    .map((p) => {
+      const st = sync.stateOf(p.id);
+      return { ...pages.publicPage(p), convs: count[p.id] || 0, lastOk: st.lastOk || null, lastError: st.lastError || null };
+    })
+    .sort((a, b) => b.convs - a.convs);
 }
 
 app.get('/api/status', auth.requireUser, (req, res) => res.json({ pages: pageStatus() }));

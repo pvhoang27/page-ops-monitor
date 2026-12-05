@@ -16,7 +16,9 @@ npm start          # http://localhost:3100
 - **Page theo dõi**: mỗi lần khởi động, tool lấy danh sách Page + token từ `data/pages.json` của tool rep hàng loạt
   (đường dẫn đổi được bằng `PAGES_IMPORT` trong `.env`), cộng thêm `FB_PAGE_ID`/`FB_PAGE_TOKEN` nếu có.
   Token cần quyền `pages_messaging`, `pages_read_engagement`. Bật/tắt từng Page ở Thống kê → *Nhân viên & Page*.
-- Hộp thư gộp tin của mọi Page; bấm tên Page phía trên danh sách để lọc.
+- Hộp thư và Thống kê xem từng Page một: chọn Page ở ô trên cùng (mỗi Page ghi kèm số khách đang chờ).
+- Thống kê: mỗi nhân viên một thẻ (đang online hay không, giờ online, tin gửi, số khách, tốc độ rep).
+  Bấm vào thẻ để xem từng tin nhân viên đã nhắn và khách đã chờ bao lâu.
 
 ## Số liệu
 

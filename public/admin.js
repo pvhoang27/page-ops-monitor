@@ -3,6 +3,9 @@
 const $ = (id) => document.getElementById(id);
 let range = null;
 let page = localStorage.getItem('pageFilter') || '';
+let last = null; // số liệu /api/stats gần nhất
+let detailId = null; // nhân viên đang xem chi tiết
+let detailItems = [];
 const pq = () => (page ? '&page=' + encodeURIComponent(page) : '');
 
 const pct = (x) => (x == null ? '—' : Math.round(x * 100) + '%');
@@ -26,49 +29,82 @@ function presetRange(key) {
   }
 }
 
+/** Tô màu theo tốc độ: ≤5 phút xanh, ≤30 phút cam, còn lại đỏ. */
+function speed(ms) {
+  if (ms == null) return '—';
+  const cls = ms <= 5 * 60e3 ? 'ok' : ms <= 30 * 60e3 ? 'warn' : 'bad';
+  return `<span class="${cls}">${fmtDur(ms)}</span>`;
+}
+const slowCount = (r) => (r.n ? Math.round(r.n * (1 - r.within30)) : 0);
+
 /* ------------------------------ Thống kê ------------------------------ */
 
 async function loadStats() {
   const d = await api(`/api/stats?from=${range.from}&to=${range.to}${pq()}`);
-  const t = d.total;
-  const staffRows = d.staff.filter((s) => !s.outside);
-  const allWaits = d.staff.reduce((n, s) => n + s.reply.n, 0);
+  last = d;
+  const staff = d.staff.filter((s) => !s.outside);
+  const outside = d.staff.find((s) => s.outside);
+  const team = d.total.teamReply;
+  const onlineNow = staff.filter((s) => s.id in d.online).length;
+  const waiting = d.waiting.filter((w) => !w.over24);
+  const sent = staff.reduce((n, s) => n + s.sent, 0);
 
   $('kpis').innerHTML = [
-    ['Khách nhắn tới', t.customers],
-    ['Tin khách gửi', t.customerMsgs],
-    ['Tin Page gửi', t.pageMsgs],
-    ['Lượt trả lời khách', allWaits],
-    ['Khách đang chờ', d.waiting.length],
-    ['Nhân viên có online', staffRows.filter((s) => s.onlineMs > 0).length],
-  ].map(([l, v]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+    ['Đang online', `${onlineNow}<span class="muted" style="font-size:16px"> / ${staff.length}</span>`, 'nhân viên đang mở tool'],
+    ['Tin nhân viên gửi', sent, `cho ${staff.reduce((n, s) => n + s.customers, 0)} lượt khách`],
+    ['Rep trung vị', speed(team.median), `${team.n} lượt rep`],
+    ['Rep trong 5 phút', pct(team.within5), team.n ? `${slowCount(team)} lượt chậm hơn 30 phút` : ''],
+    ['Khách đang chờ', `<span class="${waiting.length ? 'bad' : 'ok'}">${waiting.length}</span>`, 'chưa ai trả lời, còn nhắn được'],
+  ].map(([l, v, sub]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="small muted">${sub}</div></div>`).join('');
 
-  const rawTip = (s) => `Tính thẳng từ lúc khách nhắn: trung bình ${fmtDur(s.replyRaw.avg)}, trung vị ${fmtDur(s.replyRaw.median)}`;
-  $('staffTable').innerHTML = `
-    <tr>
-      <th>Nhân viên</th><th class="num">Online</th><th class="num">Có thao tác</th><th>Vào / ra</th>
-      <th class="num">Tin đã gửi</th><th class="num">Số khách đã nhắn</th><th class="num">Lượt rep</th>
-      <th class="num">Rep trung bình</th><th class="num">Rep trung vị</th><th class="num">Rep ≤ 5 phút</th><th class="num">Chậm nhất</th>
-    </tr>` + d.staff.map((s) => `
-    <tr class="${s.outside ? 'outside' : ''}">
-      <td><b>${esc(s.name)}</b>${s.username ? ` <span class="small muted">@${esc(s.username)}</span>` : ''}</td>
-      <td class="num">${s.outside ? '—' : fmtDur(s.onlineMs)}</td>
-      <td class="num">${s.outside ? '—' : s.onlineMs ? `${fmtDur(s.activeMs)} <span class="small muted">(${pct(s.activeMs / s.onlineMs)})</span>` : '—'}</td>
-      <td class="small">${s.firstSeen ? fmtTime(s.firstSeen) + ' → ' + fmtTime(s.lastSeen) : '—'}</td>
-      <td class="num">${s.sent}</td>
-      <td class="num">${s.customers}</td>
-      <td class="num">${s.reply.n}</td>
-      <td class="num" title="${esc(rawTip(s))}">${speed(s.reply.avg)}</td>
-      <td class="num" title="${esc(rawTip(s))}">${speed(s.reply.median)}</td>
-      <td class="num">${pct(s.reply.within5)}</td>
-      <td class="num">${fmtDur(s.reply.max)}</td>
-    </tr>`).join('');
+  $('staffCards').innerHTML = staff.length
+    ? staff.map((s) => staffCard(s, d.online)).join('')
+    : '<p class="muted">Chưa có nhân viên. Bấm "⚙ Nhân viên &amp; Page" ở trên để thêm.</p>';
 
+  $('outsideNote').innerHTML = outside && outside.sent
+    ? `<a href="#" data-staff="outside">Ngoài tool: ${outside.sent} tin</a> gửi từ Business Suite / app Meta / tool khác (không biết ai gửi).`
+    : '';
+
+  renderWaiting(d.waiting);
+  if (detailId) loadDetail(detailId);
+}
+
+function staffCard(s, online) {
+  const on = s.id in online;
+  const status = on
+    ? `<span class="ok"><span class="dot on"></span>Đang online</span>${online[s.id] ? ` <span class="small muted">· đang mở ${esc(online[s.id])}</span>` : ''}`
+    : `<span class="muted"><span class="dot"></span>Offline${s.lastSeen ? ' · lần cuối ' + fmtTime(s.lastSeen) : ''}</span>`;
+  const activePct = s.onlineMs ? s.activeMs / s.onlineMs : null;
+  const slow = slowCount(s.reply);
+  return `
+    <div class="staff-card ${detailId === s.id ? 'sel' : ''}" data-staff="${esc(s.id)}">
+      <div class="sc-head">
+        <b>${esc(s.name)}</b> <span class="small muted">@${esc(s.username)}</span>
+        <span class="spacer"></span>${status}
+      </div>
+      <div class="sc-online">
+        Online <b>${fmtDur(s.onlineMs) === '0 giây' ? '—' : fmtDur(s.onlineMs)}</b>
+        ${activePct != null ? `<span class="${activePct < 0.5 ? 'warn' : 'muted'}">(có thao tác ${pct(activePct)})</span>` : ''}
+        ${s.firstSeen ? `<span class="small muted">· ${fmtTime(s.firstSeen)} → ${fmtTime(s.lastSeen)}</span>` : ''}
+      </div>
+      <div class="sc-nums">
+        <div><b>${s.sent}</b><span>tin gửi</span></div>
+        <div><b>${s.customers}</b><span>khách</span></div>
+        <div title="Tính thẳng từ lúc khách nhắn: trung vị ${fmtDur(s.replyRaw.median)}"><b>${speed(s.reply.median)}</b><span>rep trung vị</span></div>
+        <div><b>${pct(s.reply.within5)}</b><span>rep ≤ 5 phút</span></div>
+        <div><b class="${slow ? 'bad' : ''}">${slow}</b><span>rep chậm &gt; 30 phút</span></div>
+      </div>
+    </div>`;
+}
+
+function renderWaiting(list) {
   const now = Date.now();
-  $('nWait').textContent = d.waiting.length ? `(${d.waiting.length})` : '';
-  $('waitTable').innerHTML = d.waiting.length
+  const ok = list.filter((w) => !w.over24);
+  const old = list.length - ok.length;
+  $('nWait').textContent = ok.length ? `(${ok.length})` : '';
+  $('waitTable').innerHTML = (ok.length
     ? '<tr><th>Khách</th><th>Tin cuối</th><th>Nhắn lúc</th><th class="num">Đã chờ</th><th>Ai đang xem</th></tr>' +
-      d.waiting.map((w) => `
+      ok.map((w) => `
         <tr>
           <td><b>${esc(w.name)}</b>${page ? '' : `<div class="small muted">${pageDot(w.page)}${esc(pageName(w.page))}</div>`}</td>
           <td class="muted">${esc(w.lastText.slice(0, 80)) || '[ảnh/tệp]'}</td>
@@ -76,15 +112,61 @@ async function loadStats() {
           <td class="num">${speed(now - w.since)}</td>
           <td>${w.viewers.length ? esc(w.viewers.join(', ')) : '<span class="muted">Chưa ai</span>'}</td>
         </tr>`).join('')
-    : '<tr><td class="muted">Không có khách nào đang chờ.</td></tr>';
+    : '<tr><td class="ok">Không có khách nào đang chờ 👍</td></tr>') +
+    (old ? `<tr><td colspan="5" class="small muted">Ngoài ra ${old} khách chờ quá 24 giờ (tool không nhắn được nữa, phải rep trên Business Suite).</td></tr>` : '');
 }
 
-/** Tô màu theo tốc độ: ≤5 phút xanh, ≤30 phút cam, còn lại đỏ. */
-function speed(ms) {
-  if (ms == null) return '—';
-  const cls = ms <= 5 * 60e3 ? 'ok' : ms <= 30 * 60e3 ? 'warn' : 'bad';
-  return `<span class="${cls}">${fmtDur(ms)}</span>`;
+/* --------------------------- Chi tiết 1 nhân viên --------------------------- */
+
+async function loadDetail(id) {
+  detailId = id;
+  const s = last?.staff.find((x) => x.id === id);
+  document.querySelectorAll('.staff-card').forEach((c) => c.classList.toggle('sel', c.dataset.staff === id));
+  $('detailCard').classList.remove('hidden');
+  $('detailTitle').textContent = id === 'outside' ? 'Tin gửi ngoài tool' : `Tin ${s?.name || ''} đã nhắn`;
+  if (s) {
+    $('detailSum').innerHTML = [
+      `<b>${s.sent}</b> tin`,
+      `<b>${s.customers}</b> khách`,
+      `rep trung bình ${speed(s.reply.avg)}`,
+      `trung vị ${speed(s.reply.median)}`,
+      `chậm nhất ${speed(s.reply.max)}`,
+    ].join(' · ');
+  }
+  const { items } = await api(`/api/staff-log?user=${encodeURIComponent(id)}&from=${range.from}&to=${range.to}${pq()}`);
+  detailItems = items;
+  renderDetail();
 }
+
+function renderDetail() {
+  const slowOnly = $('slowOnly').checked;
+  const list = slowOnly ? detailItems.filter((i) => i.wait != null && i.wait > 30 * 60e3) : detailItems;
+  $('detailTable').innerHTML = list.length
+    ? `<tr><th>Lúc gửi</th>${page ? '' : '<th>Page</th>'}<th>Khách</th><th class="num">Khách đã chờ</th><th>Tin nhắn</th></tr>` +
+      list.map((i) => `
+        <tr>
+          <td style="white-space:nowrap">${fmtTime(i.t)}</td>
+          ${page ? '' : `<td class="small" style="white-space:nowrap">${pageDot(i.page)}${esc(pageName(i.page)).slice(0, 22)}</td>`}
+          <td><b>${esc(i.name)}</b></td>
+          <td class="num" title="${i.raw != null ? 'Tính thẳng từ lúc khách nhắn: ' + fmtDur(i.raw) : 'Tin nhắn thêm, không phải trả lời'}">${i.wait != null ? speed(i.wait) : '<span class="muted">nhắn thêm</span>'}</td>
+          <td class="msg-cell">${esc(i.x)}</td>
+        </tr>`).join('')
+    : `<tr><td class="muted">${slowOnly ? 'Không có tin rep chậm.' : 'Chưa nhắn tin nào trong khoảng này.'}</td></tr>`;
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-staff]');
+  if (!el) return;
+  e.preventDefault();
+  loadDetail(el.dataset.staff).catch((err) => alert(err.message));
+  $('detailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('closeDetail').onclick = () => {
+  detailId = null;
+  $('detailCard').classList.add('hidden');
+  document.querySelectorAll('.staff-card').forEach((c) => c.classList.remove('sel'));
+};
+$('slowOnly').onchange = renderDetail;
 
 /* ---------------------------- Dòng thời gian ---------------------------- */
 
@@ -163,41 +245,13 @@ $('addForm').onsubmit = async (e) => {
   }
 };
 
-/* -------------------------------- Bắt đầu -------------------------------- */
-
-function setRange(r, btn) {
-  range = r;
-  document.querySelectorAll('#ranges button[data-r]').forEach((x) => x.classList.toggle('on', x === btn));
-  $('dFrom').value = toInput(r.from);
-  $('dTo').value = toInput(r.to - 1);
-  loadStats().catch((e) => alert(e.message));
-}
-
-document.querySelectorAll('#ranges button[data-r]').forEach((b) => {
-  b.onclick = () => setRange(presetRange(b.dataset.r), b);
-});
-$('applyRange').onclick = () => {
-  if (!$('dFrom').value || !$('dTo').value) return;
-  setRange({ from: fromInput($('dFrom').value), to: fromInput($('dTo').value) + 864e5 }, null);
-};
-$('tlDay').onchange = () => loadTimeline().catch((e) => alert(e.message));
-$('syncBtn').onclick = async () => {
-  $('syncBtn').disabled = true;
-  try {
-    const r = await api('/api/sync-now', {});
-    renderPages(r.pages);
-    await loadStats();
-  } finally {
-    $('syncBtn').disabled = false;
-  }
-};
+/* ------------------------------- Page ------------------------------- */
 
 function renderPages(all) {
   const on = all.filter((p) => p.enabled);
   $('syncInfo').innerHTML = syncText(on);
-  if (page && !on.some((p) => p.id === page)) page = '';
-  $('pageSel').innerHTML = '<option value="">Tất cả Page</option>' +
-    on.map((p) => `<option value="${esc(p.id)}" ${p.id === page ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  if (!on.some((p) => p.id === page)) page = on[0]?.id || '';
+  $('pageSel').innerHTML = on.map((p) => `<option value="${esc(p.id)}" ${p.id === page ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
   $('pageTable').innerHTML = '<tr><th>Page</th><th>Lấy tin</th><th></th></tr>' + all.map((p) => `
     <tr>
       <td><b>${esc(p.name)}</b> <span class="small muted">${esc(p.id)}</span></td>
@@ -233,24 +287,54 @@ $('pageSel').onchange = () => {
   loadTimeline().catch(() => {});
 };
 
-document.querySelectorAll('#mainTabs button').forEach((b) => {
-  b.onclick = () => {
-    document.querySelectorAll('#mainTabs button').forEach((x) => x.classList.toggle('on', x === b));
-    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== b.dataset.v));
-  };
+/* -------------------------------- Bắt đầu -------------------------------- */
+
+function showView(v) {
+  document.querySelectorAll('.view').forEach((x) => x.classList.toggle('hidden', x.dataset.view !== v));
+  $('setupBtn').classList.toggle('hidden', v === 'setup');
+  if (v === 'setup') loadUsers().catch(() => {});
+}
+document.querySelectorAll('button[data-v]').forEach((b) => (b.onclick = () => showView(b.dataset.v)));
+
+function setRange(r, btn) {
+  range = r;
+  document.querySelectorAll('#ranges button[data-r]').forEach((x) => x.classList.toggle('on', x === btn));
+  $('dFrom').value = toInput(r.from);
+  $('dTo').value = toInput(r.to - 1);
+  // Xem 1 ngày thì dòng thời gian online cũng nhảy theo ngày đó
+  if (r.to - r.from <= 864e5) {
+    $('tlDay').value = toInput(r.from);
+    loadTimeline().catch(() => {});
+  }
+  loadStats().catch((e) => alert(e.message));
+}
+
+document.querySelectorAll('#ranges button[data-r]').forEach((b) => {
+  b.onclick = () => setRange(presetRange(b.dataset.r), b);
 });
+$('applyRange').onclick = () => {
+  if (!$('dFrom').value || !$('dTo').value) return;
+  setRange({ from: fromInput($('dFrom').value), to: fromInput($('dTo').value) + 864e5 }, null);
+};
+$('tlDay').onchange = () => loadTimeline().catch((e) => alert(e.message));
+$('syncBtn').onclick = async () => {
+  $('syncBtn').disabled = true;
+  try {
+    const r = await api('/api/sync-now', {});
+    renderPages(r.pages);
+    await loadStats();
+  } finally {
+    $('syncBtn').disabled = false;
+  }
+};
 
 (async () => {
   const { user } = await api('/api/me');
   $('meName').textContent = user.name;
-  $('tlDay').value = toInput(Date.now());
   await loadStatus();
   setRange(presetRange('today'), document.querySelector('#ranges button[data-r="today"]'));
-  loadTimeline();
-  loadUsers();
   setInterval(() => {
     loadStats().catch(() => {});
     loadStatus().catch(() => {});
-    loadUsers().catch(() => {});
   }, 30e3);
 })();
