@@ -166,6 +166,7 @@ app.post('/api/send', auth.requireUser, wrap(async (req, res) => {
   try {
     result = await fb.sendText(page, { psid: c.psid, text: body, tag });
   } catch (e) {
+    console.error(`[send] ${req.user.username} -> ${c.name} (${page.name}): code ${e.fbCode}/${e.fbSubcode} ${e.message}`);
     if (tag && [10, 100, 200].includes(e.fbCode)) {
       throw new Error('Đã quá 24 giờ kể từ tin cuối của khách nên Facebook không cho gửi (app chưa được duyệt Human Agent).');
     }
