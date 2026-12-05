@@ -21,6 +21,10 @@
   <div class="wrap">
     <!-- ============================ Theo dõi ============================ -->
     <section data-view="main" class="view">
+      <div class="toolbar">
+        <select id="staffSel" class="staff-sel" title="Chọn nhân viên"></select>
+        <span id="staffStatus" class="small"></span>
+      </div>
       <div class="toolbar" id="ranges">
         <button data-r="today" class="on">Hôm nay</button>
         <button data-r="yesterday">Hôm qua</button>
@@ -34,35 +38,19 @@
 
       <div class="kpis" id="kpis"></div>
 
-      <div class="card">
-        <h2>Nhân viên <span class="small muted" style="font-weight:400">· bấm vào một người để xem từng tin đã nhắn</span></h2>
-        <div class="staff-grid" id="staffCards"></div>
-        <div class="small muted" id="outsideNote" style="margin-top:10px"></div>
-      </div>
-
-      <div class="card hidden" id="detailCard">
-        <div class="toolbar" style="margin-bottom:10px">
-          <h2 style="margin:0" id="detailTitle"></h2>
-          <span class="spacer" style="flex:1"></span>
-          <label class="small"><input type="checkbox" id="slowOnly"> Chỉ tin rep chậm (&gt; 30 phút)</label>
-          <button id="closeDetail">Đóng</button>
-        </div>
-        <div class="detail-sum" id="detailSum"></div>
-        <div class="table-scroll" style="max-height:520px;overflow-y:auto"><table id="detailTable"></table></div>
-      </div>
-
-      <div class="card">
-        <div class="toolbar" style="margin-bottom:12px">
-          <h2 style="margin:0">Giờ online trong ngày</h2>
-          <input type="date" id="tlDay">
-        </div>
+      <div class="card" id="tlCard">
+        <h2>Giờ online</h2>
         <div class="tl" id="timeline"></div>
         <div class="legend">Thanh xanh: lúc mở tool (đậm = có thao tác, nhạt = mở nhưng không đụng tới). Vạch xanh dương: lúc gửi tin. Đưa chuột vào để xem giờ.</div>
       </div>
 
       <div class="card">
-        <h2>Khách đang chờ trả lời <span class="muted" id="nWait"></span></h2>
-        <div class="table-scroll"><table id="waitTable"></table></div>
+        <div class="toolbar" style="margin-bottom:10px">
+          <h2 style="margin:0">Tin đã nhắn</h2>
+          <span class="spacer" style="flex:1"></span>
+          <label class="small"><input type="checkbox" id="slowOnly"> Chỉ tin rep chậm (&gt; 30 phút)</label>
+        </div>
+        <div class="table-scroll" style="max-height:600px;overflow-y:auto"><table id="detailTable"></table></div>
       </div>
 
       <details class="legend">
@@ -71,7 +59,8 @@
         <b>Rep</b>: từ lúc khách nhắn đến lúc nhân viên trả lời. Nếu khách nhắn lúc nhân viên chưa online thì tính từ lúc nhân viên vào ca.
         <b>Rep trung vị</b>: một nửa số lần rep nhanh hơn mức này (ít bị lệch bởi vài lần rep rất chậm).<br>
         Màu: <span class="ok">xanh ≤ 5 phút</span>, <span class="warn">cam ≤ 30 phút</span>, <span class="bad">đỏ &gt; 30 phút</span>.<br>
-        <b>Ngoài tool</b>: tin Page gửi từ Business Suite, app Meta hoặc tool khác, nên không biết ai gửi. Tin trả lời tự động không tính.
+        <b>Ngoài tool</b>: tin Page gửi từ Business Suite, app Meta hoặc tool khác, nên không biết ai gửi. Tin trả lời tự động không tính.<br>
+        Giờ online tính chung mọi Page; tin nhắn và tốc độ rep tính theo Page đang chọn.
       </details>
     </section>
 

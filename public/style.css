@@ -81,6 +81,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand-soft)
 .list { border-right: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; }
 .list-head { padding: 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
 .tabs { display: flex; gap: 6px; }
+.staff-sel { font-size: 16px; font-weight: 600; padding: 8px 12px; min-width: 300px; }
 .page-sel { max-width: 360px; font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { padding: 3px 10px; border-radius: 14px; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

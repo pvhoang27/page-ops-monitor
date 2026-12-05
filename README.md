@@ -17,8 +17,8 @@ npm start          # http://localhost:3100
   (đường dẫn đổi được bằng `PAGES_IMPORT` trong `.env`), cộng thêm `FB_PAGE_ID`/`FB_PAGE_TOKEN` nếu có.
   Token cần quyền `pages_messaging`, `pages_read_engagement`. Bật/tắt từng Page ở Thống kê → *Nhân viên & Page*.
 - Hộp thư và Thống kê xem từng Page một: chọn Page ở ô trên cùng (mỗi Page ghi kèm số khách đang chờ).
-- Thống kê: mỗi nhân viên một thẻ (đang online hay không, giờ online, tin gửi, số khách, tốc độ rep).
-  Bấm vào thẻ để xem từng tin nhân viên đã nhắn và khách đã chờ bao lâu.
+- Thống kê: chọn 1 nhân viên để xem (đang online hay không, giờ online từng ngày, tin gửi, số khách, tốc độ rep)
+  và từng tin người đó đã nhắn, khách đã chờ bao lâu. Chọn "Ngoài tool" để xem tin gửi từ Business Suite.
 
 ## Số liệu
 

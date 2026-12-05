@@ -3,9 +3,6 @@
 const $ = (id) => document.getElementById(id);
 let range = null;
 let page = localStorage.getItem('pageFilter') || '';
-let last = null; // số liệu /api/stats gần nhất
-let detailId = null; // nhân viên đang xem chi tiết
-let detailItems = [];
 const pq = () => (page ? '&page=' + encodeURIComponent(page) : '');
 
 const pct = (x) => (x == null ? '—' : Math.round(x * 100) + '%');
@@ -37,103 +34,77 @@ function speed(ms) {
 }
 const slowCount = (r) => (r.n ? Math.round(r.n * (1 - r.within30)) : 0);
 
-/* ------------------------------ Thống kê ------------------------------ */
+/* ------------------------------ Thống kê 1 nhân viên ------------------------------ */
+
+let staffSel = localStorage.getItem('staffSel') || '';
+let userList = []; // từ /api/users
+let onlineNow = {};
+
+function renderStaffSel() {
+  const active = userList.filter((u) => !u.disabled);
+  // Nhân viên trước, quản lý sau
+  active.sort((a, b) => (a.role === 'admin') - (b.role === 'admin') || a.name.localeCompare(b.name));
+  const ids = active.map((u) => u.id).concat('outside');
+  if (!ids.includes(staffSel)) staffSel = active[0]?.id || 'outside';
+  const html = active.map((u) => `<option value="${esc(u.id)}" ${u.id === staffSel ? 'selected' : ''}>${u.online ? '🟢' : '⚪'} ${esc(u.name)} (@${esc(u.username)})${u.role === 'admin' ? ' · quản lý' : ''}</option>`).join('') +
+    `<option value="outside" ${staffSel === 'outside' ? 'selected' : ''}>Ngoài tool (Business Suite, app Meta…)</option>`;
+  if ($('staffSel').innerHTML !== html) $('staffSel').innerHTML = html;
+}
+
+$('staffSel').onchange = () => {
+  staffSel = $('staffSel').value;
+  localStorage.setItem('staffSel', staffSel);
+  loadAll();
+};
+
+function loadAll() {
+  loadStats().catch((e) => alert(e.message));
+  loadTimeline().catch(() => {});
+  loadDetail().catch(() => {});
+}
 
 async function loadStats() {
   const d = await api(`/api/stats?from=${range.from}&to=${range.to}${pq()}`);
-  last = d;
-  const staff = d.staff.filter((s) => !s.outside);
-  const outside = d.staff.find((s) => s.outside);
-  const team = d.total.teamReply;
-  const onlineNow = staff.filter((s) => s.id in d.online).length;
-  const waiting = d.waiting.filter((w) => !w.over24);
-  const sent = staff.reduce((n, s) => n + s.sent, 0);
+  onlineNow = d.online;
+  const s = d.staff.find((x) => (staffSel === 'outside' ? x.outside : x.id === staffSel));
+  const outside = staffSel === 'outside';
+  $('tlCard').classList.toggle('hidden', outside);
 
-  $('kpis').innerHTML = [
-    ['Đang online', `${onlineNow}<span class="muted" style="font-size:16px"> / ${staff.length}</span>`, 'nhân viên đang mở tool'],
-    ['Tin nhân viên gửi', sent, `cho ${staff.reduce((n, s) => n + s.customers, 0)} lượt khách`],
-    ['Rep trung vị', speed(team.median), `${team.n} lượt rep`],
-    ['Rep trong 5 phút', pct(team.within5), team.n ? `${slowCount(team)} lượt chậm hơn 30 phút` : ''],
-    ['Khách đang chờ', `<span class="${waiting.length ? 'bad' : 'ok'}">${waiting.length}</span>`, 'chưa ai trả lời, còn nhắn được'],
-  ].map(([l, v, sub]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="small muted">${sub}</div></div>`).join('');
+  // Trạng thái hiện tại
+  if (outside) {
+    $('staffStatus').innerHTML = '<span class="muted">Tin Page gửi không qua tool, không biết ai gửi</span>';
+  } else if (staffSel in d.online) {
+    $('staffStatus').innerHTML = `<span class="ok"><span class="dot on"></span>Đang online</span>${d.online[staffSel] ? ` <span class="muted">· đang mở khách ${esc(d.online[staffSel])}</span>` : ''}`;
+  } else {
+    $('staffStatus').innerHTML = `<span class="muted"><span class="dot"></span>Offline${s?.lastSeen ? ' · lần cuối ' + fmtTime(s.lastSeen) : ''}</span>`;
+  }
 
-  $('staffCards').innerHTML = staff.length
-    ? staff.map((s) => staffCard(s, d.online)).join('')
-    : '<p class="muted">Chưa có nhân viên. Bấm "⚙ Nhân viên &amp; Page" ở trên để thêm.</p>';
-
-  $('outsideNote').innerHTML = outside && outside.sent
-    ? `<a href="#" data-staff="outside">Ngoài tool: ${outside.sent} tin</a> gửi từ Business Suite / app Meta / tool khác (không biết ai gửi).`
-    : '';
-
-  renderWaiting(d.waiting);
-  if (detailId) loadDetail(detailId);
-}
-
-function staffCard(s, online) {
-  const on = s.id in online;
-  const status = on
-    ? `<span class="ok"><span class="dot on"></span>Đang online</span>${online[s.id] ? ` <span class="small muted">· đang mở ${esc(online[s.id])}</span>` : ''}`
-    : `<span class="muted"><span class="dot"></span>Offline${s.lastSeen ? ' · lần cuối ' + fmtTime(s.lastSeen) : ''}</span>`;
+  if (!s) {
+    $('kpis').innerHTML = '<div class="kpi"><div class="l">Không có số liệu</div><div class="v">—</div></div>';
+    return;
+  }
   const activePct = s.onlineMs ? s.activeMs / s.onlineMs : null;
   const slow = slowCount(s.reply);
-  return `
-    <div class="staff-card ${detailId === s.id ? 'sel' : ''}" data-staff="${esc(s.id)}">
-      <div class="sc-head">
-        <b>${esc(s.name)}</b> <span class="small muted">@${esc(s.username)}</span>
-        <span class="spacer"></span>${status}
-      </div>
-      <div class="sc-online">
-        Online <b>${fmtDur(s.onlineMs) === '0 giây' ? '—' : fmtDur(s.onlineMs)}</b>
-        ${activePct != null ? `<span class="${activePct < 0.5 ? 'warn' : 'muted'}">(có thao tác ${pct(activePct)})</span>` : ''}
-        ${s.firstSeen ? `<span class="small muted">· ${fmtTime(s.firstSeen)} → ${fmtTime(s.lastSeen)}</span>` : ''}
-      </div>
-      <div class="sc-nums">
-        <div><b>${s.sent}</b><span>tin gửi</span></div>
-        <div><b>${s.customers}</b><span>khách</span></div>
-        <div title="Tính thẳng từ lúc khách nhắn: trung vị ${fmtDur(s.replyRaw.median)}"><b>${speed(s.reply.median)}</b><span>rep trung vị</span></div>
-        <div><b>${pct(s.reply.within5)}</b><span>rep ≤ 5 phút</span></div>
-        <div><b class="${slow ? 'bad' : ''}">${slow}</b><span>rep chậm &gt; 30 phút</span></div>
-      </div>
-    </div>`;
+  const tiles = outside ? [] : [
+    ['Online', s.onlineMs ? fmtDur(s.onlineMs) : '—', s.firstSeen ? `${fmtTime(s.firstSeen)} → ${fmtTime(s.lastSeen)}` : 'chưa vào'],
+    ['Có thao tác', activePct == null ? '—' : `<span class="${activePct < 0.5 ? 'warn' : ''}">${pct(activePct)}</span>`, s.onlineMs ? fmtDur(s.activeMs) + ' thật sự làm' : ''],
+  ];
+  tiles.push(
+    ['Tin đã gửi', s.sent, `cho ${s.customers} khách`],
+    ['Rep trung vị', speed(s.reply.median), `${s.reply.n} lượt rep · trung bình ${fmtDur(s.reply.avg)}`],
+    ['Rep trong 5 phút', pct(s.reply.within5), s.reply.n ? `chậm nhất ${fmtDur(s.reply.max)}` : ''],
+    ['Rep chậm > 30 phút', `<span class="${slow ? 'bad' : ''}">${slow}</span>`, slow ? 'tích "Chỉ tin rep chậm" bên dưới để xem' : ''],
+  );
+  $('kpis').innerHTML = tiles.map(([l, v, sub]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="small muted">${sub}</div></div>`).join('');
 }
 
-function renderWaiting(list) {
-  const now = Date.now();
-  const ok = list.filter((w) => !w.over24);
-  const old = list.length - ok.length;
-  $('nWait').textContent = ok.length ? `(${ok.length})` : '';
-  $('waitTable').innerHTML = (ok.length
-    ? '<tr><th>Khách</th><th>Tin cuối</th><th>Nhắn lúc</th><th class="num">Đã chờ</th><th>Ai đang xem</th></tr>' +
-      ok.map((w) => `
-        <tr>
-          <td><b>${esc(w.name)}</b>${page ? '' : `<div class="small muted">${pageDot(w.page)}${esc(pageName(w.page))}</div>`}</td>
-          <td class="muted">${esc(w.lastText.slice(0, 80)) || '[ảnh/tệp]'}</td>
-          <td>${fmtTime(w.since)}</td>
-          <td class="num">${speed(now - w.since)}</td>
-          <td>${w.viewers.length ? esc(w.viewers.join(', ')) : '<span class="muted">Chưa ai</span>'}</td>
-        </tr>`).join('')
-    : '<tr><td class="ok">Không có khách nào đang chờ 👍</td></tr>') +
-    (old ? `<tr><td colspan="5" class="small muted">Ngoài ra ${old} khách chờ quá 24 giờ (tool không nhắn được nữa, phải rep trên Business Suite).</td></tr>` : '');
-}
 
-/* --------------------------- Chi tiết 1 nhân viên --------------------------- */
+/* ----------------------------- Tin đã nhắn ----------------------------- */
 
-async function loadDetail(id) {
-  detailId = id;
-  const s = last?.staff.find((x) => x.id === id);
-  document.querySelectorAll('.staff-card').forEach((c) => c.classList.toggle('sel', c.dataset.staff === id));
-  $('detailCard').classList.remove('hidden');
-  $('detailTitle').textContent = id === 'outside' ? 'Tin gửi ngoài tool' : `Tin ${s?.name || ''} đã nhắn`;
-  if (s) {
-    $('detailSum').innerHTML = [
-      `<b>${s.sent}</b> tin`,
-      `<b>${s.customers}</b> khách`,
-      `rep trung bình ${speed(s.reply.avg)}`,
-      `trung vị ${speed(s.reply.median)}`,
-      `chậm nhất ${speed(s.reply.max)}`,
-    ].join(' · ');
-  }
-  const { items } = await api(`/api/staff-log?user=${encodeURIComponent(id)}&from=${range.from}&to=${range.to}${pq()}`);
+let detailItems = [];
+
+async function loadDetail() {
+  const { items } = await api(`/api/staff-log?user=${encodeURIComponent(staffSel)}&from=${range.from}&to=${range.to}${pq()}`);
   detailItems = items;
   renderDetail();
 }
@@ -142,55 +113,51 @@ function renderDetail() {
   const slowOnly = $('slowOnly').checked;
   const list = slowOnly ? detailItems.filter((i) => i.wait != null && i.wait > 30 * 60e3) : detailItems;
   $('detailTable').innerHTML = list.length
-    ? `<tr><th>Lúc gửi</th>${page ? '' : '<th>Page</th>'}<th>Khách</th><th class="num">Khách đã chờ</th><th>Tin nhắn</th></tr>` +
+    ? '<tr><th>Lúc gửi</th><th>Khách</th><th class="num">Khách đã chờ</th><th>Tin nhắn</th></tr>' +
       list.map((i) => `
         <tr>
           <td style="white-space:nowrap">${fmtTime(i.t)}</td>
-          ${page ? '' : `<td class="small" style="white-space:nowrap">${pageDot(i.page)}${esc(pageName(i.page)).slice(0, 22)}</td>`}
           <td><b>${esc(i.name)}</b></td>
           <td class="num" title="${i.raw != null ? 'Tính thẳng từ lúc khách nhắn: ' + fmtDur(i.raw) : 'Tin nhắn thêm, không phải trả lời'}">${i.wait != null ? speed(i.wait) : '<span class="muted">nhắn thêm</span>'}</td>
           <td class="msg-cell">${esc(i.x)}</td>
         </tr>`).join('')
     : `<tr><td class="muted">${slowOnly ? 'Không có tin rep chậm.' : 'Chưa nhắn tin nào trong khoảng này.'}</td></tr>`;
 }
-
-document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-staff]');
-  if (!el) return;
-  e.preventDefault();
-  loadDetail(el.dataset.staff).catch((err) => alert(err.message));
-  $('detailCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
-$('closeDetail').onclick = () => {
-  detailId = null;
-  $('detailCard').classList.add('hidden');
-  document.querySelectorAll('.staff-card').forEach((c) => c.classList.remove('sel'));
-};
 $('slowOnly').onchange = renderDetail;
 
-/* ---------------------------- Dòng thời gian ---------------------------- */
+/* ---------------------------- Giờ online theo ngày ---------------------------- */
 
 async function loadTimeline() {
-  const from = fromInput($('tlDay').value);
-  const to = from + 864e5;
-  const { users } = await api(`/api/timeline?from=${from}&to=${to}${pq()}`);
-  const x = (ts) => ((ts - from) / 864e5) * 100;
+  if (staffSel === 'outside') return;
+  const { users } = await api(`/api/timeline?from=${range.from}&to=${range.to}${pq()}`);
+  const u = users.find((x) => x.id === staffSel) || { sessions: [], sent: [] };
   const axis = [0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => `<span style="left:${(h / 24) * 100}%">${h}h</span>`).join('');
-  $('timeline').innerHTML = `<div></div><div class="tl-axis">${axis}</div>` + (users.length
-    ? users.map((u) => `
-      <div><b>${esc(u.name)}</b></div>
+  const rows = [];
+  // Mỗi ngày một dòng, ngày mới nhất trên cùng
+  for (let day = range.to - 864e5; day >= range.from; day -= 864e5) {
+    const end = day + 864e5;
+    const x = (ts) => ((Math.min(Math.max(ts, day), end) - day) / 864e5) * 100;
+    const sess = u.sessions.filter((s) => s.e > day && s.s < end);
+    const sent = u.sent.filter((t) => t >= day && t < end);
+    const total = sess.reduce((n, s) => n + Math.min(s.e, end) - Math.max(s.s, day), 0);
+    const label = new Date(day).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    rows.push(`
+      <div><b>${label}</b><div class="small muted">${total ? fmtDur(total) : 'không vào'}</div></div>
       <div class="tl-bar">
-        ${u.sessions.map((s) => `<div class="tl-sess" style="left:${x(s.s)}%;width:${x(s.e) - x(s.s)}%;opacity:${0.35 + 0.65 * s.active}"
+        ${sess.map((s) => `<div class="tl-sess" style="left:${x(s.s)}%;width:${x(s.e) - x(s.s)}%;opacity:${0.35 + 0.65 * s.active}"
             title="${fmtTime(s.s)} → ${fmtTime(s.e)} (${fmtDur(s.e - s.s)}, có thao tác ${Math.round(s.active * 100)}%)"></div>`).join('')}
-        ${u.sent.map((t) => `<div class="tl-tick" style="left:${x(t)}%" title="Gửi tin lúc ${fmtTime(t)}"></div>`).join('')}
-      </div>`).join('')
-    : '<div></div><div class="muted">Chưa có nhân viên</div>');
+        ${sent.map((t) => `<div class="tl-tick" style="left:${x(t)}%" title="Gửi tin lúc ${fmtTime(t)}"></div>`).join('')}
+      </div>`);
+  }
+  $('timeline').innerHTML = `<div></div><div class="tl-axis">${axis}</div>` + rows.join('');
 }
 
 /* ------------------------------ Nhân viên ------------------------------ */
 
 async function loadUsers() {
   const { users } = await api('/api/users');
+  userList = users;
+  renderStaffSel();
   $('userTable').innerHTML = '<tr><th>Tên</th><th>Đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr>' +
     users.map((u) => `
       <tr>
@@ -238,8 +205,6 @@ $('addForm').onsubmit = async (e) => {
     await api('/api/users', { name: $('nName').value, username: $('nUser').value, password: $('nPass').value, role: $('nRole').value });
     e.target.reset();
     loadUsers();
-    loadStats();
-    loadTimeline();
   } catch (err) {
     $('addErr').textContent = err.message;
   }
@@ -283,8 +248,7 @@ $('pageTable').addEventListener('click', async (e) => {
 $('pageSel').onchange = () => {
   page = $('pageSel').value;
   localStorage.setItem('pageFilter', page);
-  loadStats().catch((e) => alert(e.message));
-  loadTimeline().catch(() => {});
+  loadAll();
 };
 
 /* -------------------------------- Bắt đầu -------------------------------- */
@@ -292,7 +256,7 @@ $('pageSel').onchange = () => {
 function showView(v) {
   document.querySelectorAll('.view').forEach((x) => x.classList.toggle('hidden', x.dataset.view !== v));
   $('setupBtn').classList.toggle('hidden', v === 'setup');
-  if (v === 'setup') loadUsers().catch(() => {});
+  loadUsers().catch(() => {});
 }
 document.querySelectorAll('button[data-v]').forEach((b) => (b.onclick = () => showView(b.dataset.v)));
 
@@ -301,12 +265,7 @@ function setRange(r, btn) {
   document.querySelectorAll('#ranges button[data-r]').forEach((x) => x.classList.toggle('on', x === btn));
   $('dFrom').value = toInput(r.from);
   $('dTo').value = toInput(r.to - 1);
-  // Xem 1 ngày thì dòng thời gian online cũng nhảy theo ngày đó
-  if (r.to - r.from <= 864e5) {
-    $('tlDay').value = toInput(r.from);
-    loadTimeline().catch(() => {});
-  }
-  loadStats().catch((e) => alert(e.message));
+  loadAll();
 }
 
 document.querySelectorAll('#ranges button[data-r]').forEach((b) => {
@@ -316,13 +275,12 @@ $('applyRange').onclick = () => {
   if (!$('dFrom').value || !$('dTo').value) return;
   setRange({ from: fromInput($('dFrom').value), to: fromInput($('dTo').value) + 864e5 }, null);
 };
-$('tlDay').onchange = () => loadTimeline().catch((e) => alert(e.message));
 $('syncBtn').onclick = async () => {
   $('syncBtn').disabled = true;
   try {
     const r = await api('/api/sync-now', {});
     renderPages(r.pages);
-    await loadStats();
+    loadAll();
   } finally {
     $('syncBtn').disabled = false;
   }
@@ -332,8 +290,10 @@ $('syncBtn').onclick = async () => {
   const { user } = await api('/api/me');
   $('meName').textContent = user.name;
   await loadStatus();
+  await loadUsers();
   setRange(presetRange('today'), document.querySelector('#ranges button[data-r="today"]'));
   setInterval(() => {
+    loadUsers().catch(() => {});
     loadStats().catch(() => {});
     loadStatus().catch(() => {});
   }, 30e3);
