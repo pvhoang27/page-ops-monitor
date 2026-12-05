@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hộp thư · Trực Page</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <span class="title" id="pageName">Trực Page</span>
+    <span class="small muted" id="syncInfo"></span>
+    <span class="spacer"></span>
+    <span class="small" id="today"></span>
+    <span><span class="dot on" id="presDot"></span><b id="meName"></b></span>
+    <a href="/admin" id="adminLink" class="hidden">Thống kê</a>
+    <button onclick="logout()">Đăng xuất</button>
+  </div>
+  <div class="inbox">
+    <aside class="list">
+      <div class="list-head">
+        <input id="search" placeholder="Tìm tên khách…">
+        <div class="tabs">
+          <button data-tab="waiting" class="on">Đang chờ <span id="nWaiting"></span></button>
+          <button data-tab="all">Tất cả</button>
+        </div>
+      </div>
+      <div class="conv-list" id="convList"></div>
+    </aside>
+    <section class="chat" id="chat">
+      <div class="empty">Chọn một khách bên trái để trả lời</div>
+    </section>
+  </div>
+  <script src="/common.js"></script>
+  <script src="/inbox.js"></script>
+</body>
+</html>

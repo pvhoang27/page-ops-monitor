@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Giám sát trực Page</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="topbar">
+    <span class="title">Giám sát trực Page · <span id="pageName"></span></span>
+    <span class="small muted" id="syncInfo"></span>
+    <span class="spacer"></span>
+    <a href="/inbox">Hộp thư</a>
+    <b id="meName"></b>
+    <button onclick="logout()">Đăng xuất</button>
+  </div>
+
+  <div class="wrap">
+    <div class="toolbar" id="ranges">
+      <button data-r="today" class="on">Hôm nay</button>
+      <button data-r="yesterday">Hôm qua</button>
+      <button data-r="7d">7 ngày</button>
+      <button data-r="30d">30 ngày</button>
+      <span class="muted">hoặc</span>
+      <input type="date" id="dFrom"> – <input type="date" id="dTo">
+      <button id="applyRange">Xem</button>
+      <span class="spacer" style="flex:1"></span>
+      <button id="syncBtn">Lấy tin mới ngay</button>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <h2>Từng nhân viên</h2>
+      <div class="table-scroll"><table id="staffTable"></table></div>
+      <div class="legend">
+        <b>Online</b>: thời gian mở tool. <b>Có thao tác</b>: phần thời gian online có bấm, gõ hoặc cuộn trong 5 phút gần nhất.<br>
+        <b>Rep</b>: thời gian từ lúc khách nhắn đến lúc nhân viên trả lời. Nếu khách nhắn lúc nhân viên chưa online thì tính từ lúc nhân viên vào ca.
+        Đưa chuột vào số để xem thời gian tính thẳng từ lúc khách nhắn.<br>
+        <b>Ngoài tool</b>: tin Page gửi từ Business Suite, app Meta hoặc tool khác, nên không biết ai gửi.
+        Tin trả lời trong vòng vài giây sau tin khách (trả lời tự động) không tính.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Khách đang chờ trả lời <span class="muted" id="nWait"></span></h2>
+      <div class="table-scroll"><table id="waitTable"></table></div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar" style="margin-bottom:12px">
+        <h2 style="margin:0">Dòng thời gian online</h2>
+        <input type="date" id="tlDay">
+      </div>
+      <div class="tl" id="timeline"></div>
+      <div class="legend">Thanh xanh: lúc online (đậm = có thao tác, nhạt = mở tool nhưng không thao tác). Vạch xanh dương: lúc gửi tin.</div>
+    </div>
+
+    <div class="card">
+      <h2>Nhân viên</h2>
+      <form class="grid-form" id="addForm">
+        <label class="small muted">Tên hiển thị<input id="nName" required></label>
+        <label class="small muted">Tên đăng nhập<input id="nUser" required autocomplete="off"></label>
+        <label class="small muted">Mật khẩu<input id="nPass" required autocomplete="new-password"></label>
+        <label class="small muted">Vai trò<select id="nRole"><option value="staff">Nhân viên</option><option value="admin">Quản lý</option></select></label>
+        <button class="primary">Thêm nhân viên</button>
+      </form>
+      <div class="err" id="addErr"></div>
+      <div class="table-scroll"><table id="userTable"></table></div>
+    </div>
+  </div>
+
+  <script src="/common.js"></script>
+  <script src="/admin.js"></script>
+</body>
+</html>

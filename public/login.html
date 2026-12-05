@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng nhập · Trực Page</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="login-wrap">
+    <form class="login" id="f">
+      <h1 id="h">Đăng nhập trực Page</h1>
+      <p class="muted small hidden" id="setupNote">Chưa có tài khoản nào. Tạo tài khoản quản lý trước, sau đó thêm nhân viên trong trang quản lý.</p>
+      <label class="hidden" id="nameRow">Tên hiển thị<input id="name" autocomplete="name"></label>
+      <label>Tên đăng nhập<input id="username" autocomplete="username" required></label>
+      <label>Mật khẩu<input id="password" type="password" autocomplete="current-password" required></label>
+      <div class="err" id="err"></div>
+      <button class="primary" id="btn">Đăng nhập</button>
+    </form>
+  </div>
+  <script src="/common.js"></script>
+  <script>
+    let setup = false;
+    const $ = (id) => document.getElementById(id);
+    fetch('/api/setup-state').then((r) => r.json()).then((s) => {
+      setup = s.needSetup;
+      if (!setup) return;
+      $('h').textContent = 'Tạo tài khoản quản lý';
+      $('setupNote').classList.remove('hidden');
+      $('nameRow').classList.remove('hidden');
+      $('password').autocomplete = 'new-password';
+      $('btn').textContent = 'Tạo tài khoản';
+    });
+    $('f').onsubmit = async (e) => {
+      e.preventDefault();
+      $('err').textContent = '';
+      $('btn').disabled = true;
+      try {
+        const body = { username: $('username').value, password: $('password').value, name: $('name').value };
+        const { user } = await api(setup ? '/api/setup' : '/api/login', body);
+        location.href = user.role === 'admin' ? '/admin' : '/inbox';
+      } catch (err) {
+        $('err').textContent = err.message;
+      } finally {
+        $('btn').disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>
