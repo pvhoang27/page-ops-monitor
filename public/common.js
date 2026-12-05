@@ -46,6 +46,29 @@ function startOfDay(d = new Date()) {
   return x.getTime();
 }
 
+/* ------------------------------- Page ------------------------------- */
+
+const PAGE_COLORS = ['#1565c0', '#2e7d32', '#c62828', '#6a1b9a', '#ef6c00', '#00838f', '#ad1457', '#4e342e'];
+let _pages = [];
+/** Ghi nhớ danh sách Page để tô màu / lấy tên. Gọi mỗi khi tải lại danh sách. */
+function syncText(pages) {
+  _pages = pages;
+  const errs = pages.filter((p) => p.lastError);
+  if (errs.length) {
+    return `<span class="bad" title="${esc(errs.map((p) => p.name + ': ' + p.lastError).join('\n'))}">⚠ Lỗi lấy tin: ${esc(errs.map((p) => p.name).join(', '))}</span>`;
+  }
+  const oks = pages.map((p) => p.lastOk).filter(Boolean);
+  if (!oks.length) return pages.length ? 'Đang tải tin nhắn lần đầu…' : '<span class="bad">Chưa có Page nào</span>';
+  return 'Cập nhật ' + fmtTime(Math.min(...oks));
+}
+function pageName(id) {
+  return _pages.find((p) => p.id === id)?.name || '';
+}
+function pageDot(id) {
+  const i = _pages.findIndex((p) => p.id === id);
+  return `<span class="dot" style="background:${PAGE_COLORS[(i < 0 ? 0 : i) % PAGE_COLORS.length]}"></span>`;
+}
+
 async function logout() {
   await api('/api/logout', {});
   location.href = '/login';

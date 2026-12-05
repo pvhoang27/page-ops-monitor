@@ -8,17 +8,18 @@
 </head>
 <body>
   <div class="topbar">
-    <span class="title" id="pageName">Trực Page</span>
+    <span class="title">Trực Page</span>
     <span class="small muted" id="syncInfo"></span>
     <span class="spacer"></span>
     <span class="small" id="today"></span>
     <span><span class="dot on" id="presDot"></span><b id="meName"></b></span>
-    <a href="/admin" id="adminLink" class="hidden">Thống kê</a>
+    <a href="/admin" id="adminLink" class="hidden">📊 Thống kê</a>
     <button onclick="logout()">Đăng xuất</button>
   </div>
   <div class="inbox">
     <aside class="list">
       <div class="list-head">
+        <div class="chips" id="pageChips"></div>
         <input id="search" placeholder="Tìm tên khách…">
         <div class="tabs">
           <button data-tab="waiting" class="on">Đang chờ <span id="nWaiting"></span></button>

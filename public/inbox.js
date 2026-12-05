@@ -8,6 +8,8 @@ let currentLastId = null;
 let lastInput = Date.now();
 const seenLast = new Map(); // convId -> id tin cuối đã thấy (để báo tin mới)
 let firstLoad = true;
+let pageList = [];
+let pageFilter = localStorage.getItem('pageFilter') || ''; // '' = mọi Page
 
 const $ = (id) => document.getElementById(id);
 
@@ -69,10 +71,8 @@ async function loadList() {
     return;
   }
   convs = data.conversations;
-  const s = data.sync;
-  $('syncInfo').innerHTML = s.lastError
-    ? `<span class="bad">Lỗi lấy tin: ${esc(s.lastError)}</span>`
-    : s.lastOk ? 'Cập nhật ' + fmtTime(s.lastOk) : 'Đang tải tin nhắn lần đầu…';
+  pageList = data.pages.filter((p) => p.enabled);
+  $('syncInfo').innerHTML = syncText(pageList);
 
   const fresh = [];
   for (const c of convs) {
@@ -88,11 +88,32 @@ async function loadList() {
   if (cur && cur.lastId !== currentLastId) loadConv(current, false);
 }
 
+function renderChips() {
+  if (pageFilter && !pageList.some((p) => p.id === pageFilter)) pageFilter = '';
+  const count = (id) => convs.filter((c) => c.waitingSince && (!id || c.page === id)).length;
+  const chip = (id, label) => {
+    const n = count(id);
+    return `<button data-page="${esc(id)}" class="${pageFilter === id ? 'on' : ''}">${id ? pageDot(id) : ''}${esc(label)}${n ? ` <span class="n">${n}</span>` : ''}</button>`;
+  };
+  $('pageChips').classList.toggle('hidden', pageList.length < 2);
+  $('pageChips').innerHTML = chip('', 'Tất cả Page') + pageList.map((p) => chip(p.id, p.name)).join('');
+}
+
+$('pageChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-page]');
+  if (!b) return;
+  pageFilter = b.dataset.page;
+  localStorage.setItem('pageFilter', pageFilter);
+  renderList();
+});
+
 function renderList() {
+  renderChips();
   const q = $('search').value.trim().toLowerCase();
-  const waiting = convs.filter((c) => c.waitingSince);
+  const mine = pageFilter ? convs.filter((c) => c.page === pageFilter) : convs;
+  const waiting = mine.filter((c) => c.waitingSince);
   $('nWaiting').textContent = waiting.length ? `(${waiting.length})` : '';
-  let list = tab === 'waiting' ? [...waiting].sort((a, b) => a.waitingSince - b.waitingSince) : convs;
+  let list = tab === 'waiting' ? [...waiting].sort((a, b) => a.waitingSince - b.waitingSince) : mine;
   if (q) list = list.filter((c) => c.name.toLowerCase().includes(q));
 
   if (!list.length) {
@@ -106,6 +127,7 @@ function renderList() {
         <span class="name">${esc(c.name)}</span>
         <span class="small muted">${fmtTime(c.lastT)}</span>
       </div>
+      ${pageList.length > 1 && !pageFilter ? `<div class="small muted">${pageDot(c.page)}${esc(pageName(c.page))}</div>` : ''}
       <div class="last">${c.lastFromPage ? 'Page: ' : ''}${esc(c.lastText)}</div>
       <div class="row1">
         ${c.waitingSince ? `<span class="badge wait">Chờ ${fmtDur(now - c.waitingSince)}</span>` : ''}
@@ -169,7 +191,7 @@ async function loadConv(id, opened) {
   }
   if (id !== current) return;
   currentLastId = c.messages.length ? c.messages[c.messages.length - 1].id : null;
-  $('chatName').textContent = c.name;
+  $('chatName').innerHTML = `${esc(c.name)} <span class="small muted" style="font-weight:400">· ${pageDot(c.page)}${esc(c.pageName)}</span>`;
   const now = Date.now();
   $('chatInfo').innerHTML = [
     c.waitingSince ? `<span class="bad">Khách chờ ${fmtDur(now - c.waitingSince)}</span>` : '<span class="ok">Đã trả lời</span>',
@@ -230,7 +252,6 @@ async function loadToday() {
   me = (await api('/api/me')).user;
   $('meName').textContent = me.name;
   if (me.role === 'admin') $('adminLink').classList.remove('hidden');
-  api('/api/status').then((s) => { if (s.pageName) $('pageName').textContent = s.pageName; }).catch(() => {});
   if ('Notification' in window && Notification.permission === 'default') {
     document.addEventListener('click', () => Notification.requestPermission(), { once: true });
   }

@@ -8,16 +8,24 @@
 </head>
 <body>
   <div class="topbar">
-    <span class="title">Giám sát trực Page · <span id="pageName"></span></span>
+    <a href="/inbox">← Hộp thư</a>
+    <span class="title">Thống kê</span>
     <span class="small muted" id="syncInfo"></span>
     <span class="spacer"></span>
-    <a href="/inbox">Hộp thư</a>
     <b id="meName"></b>
     <button onclick="logout()">Đăng xuất</button>
   </div>
 
   <div class="wrap">
+    <div class="tabs main-tabs" id="mainTabs">
+      <button data-v="overview" class="on">Tổng quan</button>
+      <button data-v="online">Giờ online</button>
+      <button data-v="setup">Nhân viên &amp; Page</button>
+    </div>
+
+    <section data-view="overview" class="view">
     <div class="toolbar" id="ranges">
+      <select id="pageSel" title="Lọc theo Page"></select>
       <button data-r="today" class="on">Hôm nay</button>
       <button data-r="yesterday">Hôm qua</button>
       <button data-r="7d">7 ngày</button>
@@ -48,6 +56,9 @@
       <div class="table-scroll"><table id="waitTable"></table></div>
     </div>
 
+    </section>
+
+    <section data-view="online" class="view hidden">
     <div class="card">
       <div class="toolbar" style="margin-bottom:12px">
         <h2 style="margin:0">Dòng thời gian online</h2>
@@ -55,6 +66,15 @@
       </div>
       <div class="tl" id="timeline"></div>
       <div class="legend">Thanh xanh: lúc online (đậm = có thao tác, nhạt = mở tool nhưng không thao tác). Vạch xanh dương: lúc gửi tin.</div>
+    </div>
+    </section>
+
+    <section data-view="setup" class="view hidden">
+    <div class="card">
+      <h2>Page đang theo dõi</h2>
+      <div class="table-scroll"><table id="pageTable"></table></div>
+      <div class="legend">Tắt Page thì tool ngừng lấy tin mới của Page đó và ẩn khỏi Hộp thư; số liệu cũ vẫn giữ.
+        Page và token lấy từ tool rep hàng loạt mỗi lần khởi động; muốn thêm Page thì đăng nhập Facebook lại bên tool đó rồi khởi động lại tool này.</div>
     </div>
 
     <div class="card">
@@ -69,6 +89,7 @@
       <div class="err" id="addErr"></div>
       <div class="table-scroll"><table id="userTable"></table></div>
     </div>
+    </section>
   </div>
 
   <script src="/common.js"></script>

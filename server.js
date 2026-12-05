@@ -9,6 +9,9 @@ const auth = require('./lib/auth');
 const fb = require('./lib/fb');
 const sync = require('./lib/sync');
 const stats = require('./lib/stats');
+const pages = require('./lib/pages');
+
+pages.importAll();
 
 const app = express();
 app.use(express.json({ limit: '200kb' }));
@@ -27,8 +30,7 @@ const wrap = (fn) => async (req, res) => {
 /* ------------------------------- Trang ------------------------------- */
 
 app.get('/', (req, res) => {
-  if (!req.user) return res.redirect('/login');
-  res.redirect(req.user.role === 'admin' ? '/admin' : '/inbox');
+  res.redirect(req.user ? '/inbox' : '/login');
 });
 app.get('/login', page('login.html'));
 app.get('/inbox', (req, res, next) => (req.user ? next() : res.redirect('/login')), page('inbox.html'));
@@ -106,6 +108,7 @@ app.get('/api/inbox', auth.requireUser, (req, res) => {
     });
     return {
       id: c.id,
+      page: c.page,
       name: c.name,
       lastId: last?.id || null,
       lastText: last ? last.x || (last.a ? '[Tệp/ảnh]' : '') : '',
@@ -116,11 +119,7 @@ app.get('/api/inbox', auth.requireUser, (req, res) => {
     };
   });
   list.sort((a, b) => b.lastT - a.lastT);
-  const meta = db.load('meta', {});
-  res.json({
-    conversations: list.slice(0, 300),
-    sync: { lastOk: meta.lastOk || null, lastError: meta.lastError || null },
-  });
+  res.json({ conversations: list.slice(0, 600), pages: pageStatus() });
 });
 
 app.get('/api/conv/:id', auth.requireUser, (req, res) => {
@@ -139,6 +138,8 @@ app.get('/api/conv/:id', auth.requireUser, (req, res) => {
   const lastCustomer = [...msgs].reverse().find((m) => !m.p);
   res.json({
     id: c.id,
+    page: c.page,
+    pageName: pages.get(c.page)?.name || '',
     name: c.name,
     psid: c.psid,
     waitingSince: pending,
@@ -155,13 +156,15 @@ app.post('/api/send', auth.requireUser, wrap(async (req, res) => {
   if (body.length > 2000) throw new Error('Tin nhắn dài quá 2000 ký tự');
   const c = db.load('convs', {})[convId];
   if (!c?.psid) throw new Error('Không thấy hội thoại');
+  const page = pages.get(c.page);
+  if (!page?.token) throw new Error('Page của khách này chưa có token, không gửi được');
 
   const lastCustomer = Math.max(0, ...Object.values(c.msgs).filter((m) => !m.p).map((m) => m.t));
   const tag = Date.now() - lastCustomer >= 24 * 3600e3 ? 'HUMAN_AGENT' : null;
 
   let result;
   try {
-    result = await fb.sendText({ psid: c.psid, text: body, tag });
+    result = await fb.sendText(page, { psid: c.psid, text: body, tag });
   } catch (e) {
     if (tag && [10, 100, 200].includes(e.fbCode)) {
       throw new Error('Đã quá 24 giờ kể từ tin cuối của khách nên Facebook không cho gửi (app chưa được duyệt Human Agent).');
@@ -171,7 +174,7 @@ app.post('/api/send', auth.requireUser, wrap(async (req, res) => {
   }
 
   const sent = db.load('sent', {});
-  sent[result.message_id || 'local_' + Date.now()] = { u: req.user.id, psid: c.psid, conv: c.id, at: Date.now(), x: body };
+  sent[result.message_id || 'local_' + Date.now()] = { u: req.user.id, page: c.page, psid: c.psid, conv: c.id, at: Date.now(), x: body };
   db.save('sent');
   stats.heartbeat(req.user.id, true);
   await sync.syncNow();
@@ -189,7 +192,11 @@ function range(req) {
 
 app.get('/api/stats', auth.requireAdmin, wrap(async (req, res) => {
   const { from, to } = range(req);
-  res.json({ ...stats.compute(from, to), waiting: stats.waitingNow().map((w) => ({ ...w, viewers: viewersOf(w.id) })) });
+  const page = req.query.page || null;
+  res.json({
+    ...stats.compute(from, to, page),
+    waiting: stats.waitingNow(page).map((w) => ({ ...w, viewers: viewersOf(w.id) })),
+  });
 }));
 
 app.get('/api/my-stats', auth.requireUser, wrap(async (req, res) => {
@@ -200,7 +207,7 @@ app.get('/api/my-stats', auth.requireUser, wrap(async (req, res) => {
 
 app.get('/api/timeline', auth.requireAdmin, wrap(async (req, res) => {
   const { from, to } = range(req);
-  res.json({ users: stats.timeline(from, to) });
+  res.json({ users: stats.timeline(from, to, req.query.page || null) });
 }));
 
 app.get('/api/users', auth.requireAdmin, (req, res) => {
@@ -219,25 +226,25 @@ app.post('/api/users/:id', auth.requireAdmin, wrap(async (req, res) => {
   res.json({ user: auth.publicUser(auth.updateUser(req.params.id, { name, password, disabled, role }, req.user)) });
 }));
 
-app.get('/api/status', auth.requireUser, wrap(async (req, res) => {
-  const meta = db.load('meta', {});
-  let pageName = meta.pageName;
-  if (!pageName) {
-    try {
-      pageName = (await fb.getPage()).name;
-      meta.pageName = pageName;
-      db.save('meta');
-    } catch {
-      pageName = null;
-    }
-  }
-  res.json({ pageName, lastOk: meta.lastOk || null, lastError: meta.lastError || null });
+/** Các Page kèm trạng thái đồng bộ (không kèm token). */
+function pageStatus() {
+  return pages.list().map((p) => {
+    const st = sync.stateOf(p.id);
+    return { ...pages.publicPage(p), lastOk: st.lastOk || null, lastError: st.lastError || null };
+  });
+}
+
+app.get('/api/status', auth.requireUser, (req, res) => res.json({ pages: pageStatus() }));
+
+app.post('/api/pages/:id', auth.requireAdmin, wrap(async (req, res) => {
+  const p = pages.setEnabled(req.params.id, req.body?.enabled);
+  if (p.enabled) sync.syncNow();
+  res.json({ pages: pageStatus() });
 }));
 
 app.post('/api/sync-now', auth.requireAdmin, wrap(async (req, res) => {
   await sync.syncNow();
-  const meta = db.load('meta', {});
-  res.json({ lastOk: meta.lastOk, lastError: meta.lastError });
+  res.json({ pages: pageStatus() });
 }));
 
 /* ------------------------------ Khởi động ------------------------------ */

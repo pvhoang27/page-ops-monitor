@@ -81,6 +81,10 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand-soft)
 .list { border-right: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; min-height: 0; }
 .list-head { padding: 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
 .tabs { display: flex; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { padding: 3px 10px; border-radius: 14px; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips button.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.chips .n { background: var(--bad); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; }
 .tabs button { flex: 1; padding: 5px; }
 .tabs button.on { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
 .conv-list { overflow-y: auto; flex: 1; }
@@ -120,6 +124,9 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand-soft)
 .notice { padding: 8px 16px; background: #fff8e1; color: #7a5800; font-size: 13px; border-bottom: 1px solid #f3e2a6; }
 
 /* Quản lý */
+.main-tabs { max-width: 520px; }
+.main-tabs button { padding: 8px; font-weight: 600; }
+.view { display: grid; gap: 16px; }
 .wrap { max-width: 1280px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 .card h2 { font-size: 16px; margin: 0 0 12px; }

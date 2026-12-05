@@ -2,6 +2,8 @@
 
 const $ = (id) => document.getElementById(id);
 let range = null;
+let page = localStorage.getItem('pageFilter') || '';
+const pq = () => (page ? '&page=' + encodeURIComponent(page) : '');
 
 const pct = (x) => (x == null ? '—' : Math.round(x * 100) + '%');
 const toInput = (ts) => {
@@ -27,7 +29,7 @@ function presetRange(key) {
 /* ------------------------------ Thống kê ------------------------------ */
 
 async function loadStats() {
-  const d = await api(`/api/stats?from=${range.from}&to=${range.to}`);
+  const d = await api(`/api/stats?from=${range.from}&to=${range.to}${pq()}`);
   const t = d.total;
   const staffRows = d.staff.filter((s) => !s.outside);
   const allWaits = d.staff.reduce((n, s) => n + s.reply.n, 0);
@@ -68,7 +70,7 @@ async function loadStats() {
     ? '<tr><th>Khách</th><th>Tin cuối</th><th>Nhắn lúc</th><th class="num">Đã chờ</th><th>Ai đang xem</th></tr>' +
       d.waiting.map((w) => `
         <tr>
-          <td><b>${esc(w.name)}</b></td>
+          <td><b>${esc(w.name)}</b>${page ? '' : `<div class="small muted">${pageDot(w.page)}${esc(pageName(w.page))}</div>`}</td>
           <td class="muted">${esc(w.lastText.slice(0, 80)) || '[ảnh/tệp]'}</td>
           <td>${fmtTime(w.since)}</td>
           <td class="num">${speed(now - w.since)}</td>
@@ -89,7 +91,7 @@ function speed(ms) {
 async function loadTimeline() {
   const from = fromInput($('tlDay').value);
   const to = from + 864e5;
-  const { users } = await api(`/api/timeline?from=${from}&to=${to}`);
+  const { users } = await api(`/api/timeline?from=${from}&to=${to}${pq()}`);
   const x = (ts) => ((ts - from) / 864e5) * 100;
   const axis = [0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => `<span style="left:${(h / 24) * 100}%">${h}h</span>`).join('');
   $('timeline').innerHTML = `<div></div><div class="tl-axis">${axis}</div>` + (users.length
@@ -183,30 +185,69 @@ $('syncBtn').onclick = async () => {
   $('syncBtn').disabled = true;
   try {
     const r = await api('/api/sync-now', {});
-    if (r.lastError) alert('Lỗi lấy tin: ' + r.lastError);
+    renderPages(r.pages);
     await loadStats();
-    await loadStatus();
   } finally {
     $('syncBtn').disabled = false;
   }
 };
 
-async function loadStatus() {
-  const s = await api('/api/status');
-  $('pageName').textContent = s.pageName || '';
-  $('syncInfo').innerHTML = s.lastError
-    ? `<span class="bad">Lỗi lấy tin: ${esc(s.lastError)}</span>`
-    : s.lastOk ? 'Cập nhật ' + fmtTime(s.lastOk) : 'Đang tải tin nhắn lần đầu…';
+function renderPages(all) {
+  const on = all.filter((p) => p.enabled);
+  $('syncInfo').innerHTML = syncText(on);
+  if (page && !on.some((p) => p.id === page)) page = '';
+  $('pageSel').innerHTML = '<option value="">Tất cả Page</option>' +
+    on.map((p) => `<option value="${esc(p.id)}" ${p.id === page ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  $('pageTable').innerHTML = '<tr><th>Page</th><th>Lấy tin</th><th></th></tr>' + all.map((p) => `
+    <tr>
+      <td><b>${esc(p.name)}</b> <span class="small muted">${esc(p.id)}</span></td>
+      <td>${!p.enabled ? '<span class="muted">Đã tắt</span>'
+        : !p.hasToken ? '<span class="bad">Chưa có token</span>'
+        : p.lastError ? `<span class="bad">Lỗi: ${esc(p.lastError)}</span>`
+        : p.lastOk ? `<span class="ok">OK</span> <span class="small muted">${fmtTime(p.lastOk)}</span>` : 'Đang tải lần đầu…'}</td>
+      <td><button data-pg="${esc(p.id)}" data-on="${p.enabled ? 0 : 1}">${p.enabled ? 'Tắt' : 'Bật'}</button></td>
+    </tr>`).join('');
 }
+
+async function loadStatus() {
+  renderPages((await api('/api/status')).pages);
+}
+
+$('pageTable').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-pg]');
+  if (!b) return;
+  b.disabled = true;
+  try {
+    renderPages((await api('/api/pages/' + b.dataset.pg, { enabled: b.dataset.on === '1' })).pages);
+    loadStats();
+  } catch (err) {
+    alert(err.message);
+    b.disabled = false;
+  }
+});
+
+$('pageSel').onchange = () => {
+  page = $('pageSel').value;
+  localStorage.setItem('pageFilter', page);
+  loadStats().catch((e) => alert(e.message));
+  loadTimeline().catch(() => {});
+};
+
+document.querySelectorAll('#mainTabs button').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('#mainTabs button').forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== b.dataset.v));
+  };
+});
 
 (async () => {
   const { user } = await api('/api/me');
   $('meName').textContent = user.name;
   $('tlDay').value = toInput(Date.now());
+  await loadStatus();
   setRange(presetRange('today'), document.querySelector('#ranges button[data-r="today"]'));
   loadTimeline();
   loadUsers();
-  loadStatus();
   setInterval(() => {
     loadStats().catch(() => {});
     loadStatus().catch(() => {});

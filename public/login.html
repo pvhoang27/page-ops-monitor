@@ -38,7 +38,7 @@
       try {
         const body = { username: $('username').value, password: $('password').value, name: $('name').value };
         const { user } = await api(setup ? '/api/setup' : '/api/login', body);
-        location.href = user.role === 'admin' ? '/admin' : '/inbox';
+        location.href = '/inbox';
       } catch (err) {
         $('err').textContent = err.message;
       } finally {

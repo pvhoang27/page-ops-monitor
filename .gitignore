@@ -1,3 +1,23 @@
+# Thư viện cài bằng npm
 node_modules/
+
+# Bí mật: token Page, cấu hình máy
 .env
+.env.*
+!.env.example
+*.bak
+
+# Dữ liệu chạy thật: tin nhắn khách, tài khoản, phiên đăng nhập, token Page
 data/
+
+# Ghi chú riêng cho Claude
+CLAUDE.md
+.claude/
+
+# Rác hệ thống / editor / log
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
